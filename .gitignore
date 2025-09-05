@@ -9,3 +9,6 @@ __pycache__/
 .idea/
 .vscode/
 *.code-workspace
+
+# Certificates and keys
+scripts/
