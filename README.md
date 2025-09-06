@@ -39,28 +39,14 @@ If you haven't already, install the required Python libraries:
 pip install -r requirements.txt
 ```
 
-#### Step 2: Create Your Configuration Files
-
-1. **Environment File:** Copy the example environment file and edit it with your server's LAN IP.
-   ```bash
-   cp .env.example .env
-   ```
-   Now open `.env` and set the `HOST_IP`.
-
-2. **Certificate Config:** Copy the example certificate config and edit it to include the same IP address.
-   ```bash
-   cp scripts/cert.conf.example scripts/cert.conf
-   ```
-   Now open `scripts/cert.conf` and set `IP.1`.
-
-#### Step 3: Generate the Certificate
+#### Step 2: Generate the Certificate
 
 Generate the certificate using your local configuration.
 ```bash
 openssl req -x509 -newkey rsa:2048 -keyout scripts/key.pem -out scripts/cert.pem -days 365 -nodes -subj "/CN=localhost"
 ```
 
-#### Step 4: Run the Application
+#### Step 3: Run the Application
 
 1. **On the server machine**, run the protocol-aware server:
    ```bash
