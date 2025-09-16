@@ -2,28 +2,25 @@
 
 This project is an educational tool to learn how to build a KDE Connect-like application from scratch. Each feature is developed on a separate Git branch.
 
-## Current Branch: feature/01-tcp-chat
+## Current Branch: feature/02-udp-discovery
 
-This branch implements a basic command-line chat application to demonstrate the fundamentals of **TCP sockets**.
+This branch implements an automatic device discovery mechanism using **UDP multicast** and **unique process IDs**.
 
-### What is TCP?
+### What is UDP Multicast?
 
-**TCP (Transmission Control Protocol)** is a core protocol of the internet that provides reliable, ordered, and error-checked delivery of a stream of bytes between applications. Think of it as a dedicated phone call: once the connection is established, you can have a two-way conversation without losing parts of it.
+While a **broadcast** is like shouting with a megaphone to everyone on a network, a **multicast** is more like sending a message to a private group chat. Devices must explicitly "join" a multicast group to receive messages sent to it. This is more efficient and secure, which is why firewalls are much less likely to block it.
+
+### Why Use a Unique ID?
+
+To allow multiple instances of the application to run on a single machine for testing, each process generates a **UUID (Universally Unique Identifier)** at startup. When a message is received, the process checks the message's ID against its own. If they match, the message is ignored. This prevents a process from "discovering" itself.
 
 ### How to Run This Feature
 
-You need to run the server and the client in two separate terminals.
+To test the discovery script, you need to run it in at least two different terminals.
 
-1.  **Start the Server:**
-    In your first terminal, make sure your virtual environment is active and run:
+1.  **Open two terminal windows.**
+2.  **In each terminal**, make sure your virtual environment is active and run the script:
     ```bash
-    python echolink_core/server.py
+    python echolink_core/discovery.py
     ```
-    The server will start and wait for a client to connect.
-
-2.  **Start the Client:**
-    In a second terminal, activate the virtual environment and run:
-    ```bash
-    python echolink_core/client.py
-    ```
-    You can now type messages in the client terminal. To close the connection, type `exit`.
+3.  After a few seconds, each terminal should discover and print the name and ID of the process in the other terminal. You can stop the script with `Ctrl + C`.
