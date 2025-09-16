@@ -9,7 +9,9 @@ __pycache__/
 .idea/
 .vscode/
 *.code-workspace
-/scripts
 
 # Environment variables file
 .env
+
+# Certificates and keys
+scripts/

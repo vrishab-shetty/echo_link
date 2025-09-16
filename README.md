@@ -2,25 +2,33 @@
 
 This project is an educational tool to learn how to build a KDE Connect-like application from scratch. Each feature is developed on a separate Git branch.
 
-## Current Branch: feature/02-udp-discovery
+## Current Branch: feature/03-secure-channel
 
-This branch implements an automatic device discovery mechanism using **UDP multicast** and **unique process IDs**.
+This branch implements a secure, encrypted chat application using **TLS/SSL (Transport Layer Security)**.
 
-### What is UDP Multicast?
+### What is TLS?
 
-While a **broadcast** is like shouting with a megaphone to everyone on a network, a **multicast** is more like sending a message to a private group chat. Devices must explicitly "join" a multicast group to receive messages sent to it. This is more efficient and secure, which is why firewalls are much less likely to block it.
+TLS is the standard technology for keeping an internet connection secure and safeguarding any sensitive data that is being sent between two systems. It's the same technology that powers HTTPS for secure websites. It wraps our simple TCP communication in a layer of encryption, turning it from a "postcard" that anyone can read into a "sealed, tamper-proof envelope." 🔒
 
-### Why Use a Unique ID?
-
-To allow multiple instances of the application to run on a single machine for testing, each process generates a **UUID (Universally Unique Identifier)** at startup. When a message is received, the process checks the message's ID against its own. If they match, the message is ignored. This prevents a process from "discovering" itself.
+To do this, we use a **self-signed certificate**, which acts as a digital ID card that the client and server use to verify each other's identity before starting their conversation.
 
 ### How to Run This Feature
 
-To test the discovery script, you need to run it in at least two different terminals.
-
-1.  **Open two terminal windows.**
-2.  **In each terminal**, make sure your virtual environment is active and run the script:
+1.  **Generate the Certificate:**
+    First, you need to generate the self-signed certificate and private key. Run the following command from the project's root directory:
     ```bash
-    python echolink_core/discovery.py
+    openssl req -x509 -newkey rsa:2048 -keyout scripts/key.pem -out scripts/cert.pem -days 365 -nodes -subj "/CN=localhost"
     ```
-3.  After a few seconds, each terminal should discover and print the name and ID of the process in the other terminal. You can stop the script with `Ctrl + C`.
+
+2.  **Start the Secure Server:**
+    In your first terminal, make sure your virtual environment is active and run:
+    ```bash
+    python echolink_core/secure_server.py
+    ```
+
+3.  **Start the Secure Client:**
+    In a second terminal, activate the virtual environment and run:
+    ```bash
+    python echolink_core/secure_client.py
+    ```
+    You can now chat securely. To close the connection, type `exit` in the client terminal.
