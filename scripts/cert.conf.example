@@ -1,0 +1,56 @@
+# =====================================================================
+# OpenSSL Configuration for EchoLink Self-Signed Certificate
+#
+# This file defines the settings used by OpenSSL to generate a
+# self-signed certificate for securing the EchoLink server.
+#
+# How to Use:
+# 1. Copy this file to 'cert.conf'.
+# 2. Edit the 'alt_names' section below to include your server's
+#    hostname and IP address.
+# 3. Run the OpenSSL command specified in the README.md.
+# =====================================================================
+
+[req]
+# This section specifies the overall request settings.
+distinguished_name = req_distinguished_name
+req_extensions     = v3_req
+prompt             = no # Prevents OpenSSL from asking for DN fields interactively
+
+[req_distinguished_name]
+# This section defines the Distinguished Name (DN) fields for the certificate.
+# These values are primarily for identification and do not need to be changed
+# for basic local network operation.
+C  = US                     # Country Name (2 letter code)
+ST = California             # State or Province Name
+L  = San Francisco          # Locality Name (e.g., city)
+O  = EchoLink Development   # Organization Name
+CN = localhost               # Common Name: IMPORTANT for client verification.
+                             # Use 'localhost' if running client/server on the same machine.
+                             # Use a hostname (e.g., 'echolink.local') if on different machines.
+
+[v3_req]
+# This section specifies the X.509 v3 extensions to add to the request.
+# 'subjectAltName' is critical for modern TLS verification.
+subjectAltName = @alt_names
+
+[alt_names]
+# Subject Alternative Name (SAN)
+# This section lists all the hostnames and IP addresses the certificate
+# should be valid for. This is crucial for preventing certificate validation
+# errors in clients.
+#
+# You MUST provide at least one DNS name or IP address.
+
+# DNS.1 should be the hostname you use to connect. For local testing,
+# 'localhost' is standard. If you use a custom hostname, put it here.
+DNS.1 = localhost
+
+# IP.1 MUST be the IP address of the machine running the EchoLink server.
+# This is the most common way clients will connect on a local network.
+#
+# Example for a server at 192.168.1.100:
+# IP.1 = 192.168.1.100
+#
+# --- CHANGE THIS VALUE ---
+IP.1 = 127.0.0.1

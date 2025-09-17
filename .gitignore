@@ -14,4 +14,7 @@ __pycache__/
 .env
 
 # Certificates and keys
-scripts/
+scripts/cert.conf
+scripts/cert.pem
+scripts/key.pem
+!scripts/cert.conf.example

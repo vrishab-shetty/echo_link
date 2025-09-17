@@ -2,10 +2,19 @@ import socket
 import ssl
 import json
 import os
+import sys
 import threading
 import time
 import uuid
+import logging
 from dotenv import load_dotenv
+
+# Add the project's root directory to the Python path FIRST.
+project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
+if project_root not in sys.path:
+    sys.path.insert(0, project_root)
+
+from echolink_core.logging_config import setup_logging
 
 try:
     import pyperclip
@@ -15,6 +24,9 @@ except (ImportError, pyperclip.PyperclipException):
 
 # Load environment variables
 load_dotenv()
+
+# Setup logging
+setup_logging()
 
 # --- Configuration ---
 HOST = os.getenv("HOST_IP")
@@ -29,7 +41,7 @@ pending_transfers = {}
 def _send_file_thread(filepath, host, port, transfer_id):
     """This function runs in a new thread to upload a file to the temporary port."""
     try:
-        print(f"File Transfer: Starting upload for '{os.path.basename(filepath)}' to port {port}...")
+        logging.info(f"File Transfer: Starting upload for '{os.path.basename(filepath)}' to port {port}...")
         
         # Create a new, separate, secure connection for the file data
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
@@ -47,9 +59,9 @@ def _send_file_thread(filepath, host, port, transfer_id):
                             break # End of file
                         secure_data_sock.sendall(chunk)
         
-        print(f"File Transfer: Successfully uploaded '{os.path.basename(filepath)}'.")
+        logging.info(f"File Transfer: Successfully uploaded '{os.path.basename(filepath)}'.")
     except Exception as e:
-        print(f"File Transfer: Upload failed for {transfer_id}. Error: {e}")
+        logging.error(f"File Transfer: Upload failed for {transfer_id}. Error: {e}")
     finally:
         # Clean up the pending transfer
         if transfer_id in pending_transfers:
@@ -58,10 +70,10 @@ def _send_file_thread(filepath, host, port, transfer_id):
 def clipboard_monitor(ssock):
     """Monitors the clipboard for changes and sends updates to the server."""
     if not pyperclip:
-        print("Clipboard monitoring disabled: No copy/paste mechanism found.")
+        logging.warning("Clipboard monitoring disabled: No copy/paste mechanism found.")
         return
 
-    print("Starting clipboard monitor...")
+    logging.info("Starting clipboard monitor...")
     recent_clip = pyperclip.paste()
     while True:
         try:
@@ -72,47 +84,101 @@ def clipboard_monitor(ssock):
                 ssock.sendall((json.dumps(message) + '\n').encode('utf-8'))
             time.sleep(1)
         except (BrokenPipeError, ssl.SSLError):
-            print("Connection lost. Clipboard monitor stopping.")
+            logging.warning("Connection lost. Clipboard monitor stopping.")
             break
         except Exception:
             break
 
 def listen_for_server_messages(ssock):
     """Listens for and processes incoming messages from the server."""
-    print("Starting server message listener...")
-    buffer = ""
+    logging.info("Starting server message listener...")
     while True:
         try:
-            data = ssock.recv(4096)
+            data = ssock.recv(1024)
             if not data:
-                print("Connection closed by server. Listener stopping.")
+                logging.warning("Connection closed by server. Listener stopping.")
                 break
-            
-            buffer += data.decode('utf-8')
-            while '\n' in buffer:
-                message_str, buffer = buffer.split('\n', 1)
-                packet = json.loads(message_str)
-                
-                # Check if this is a response to a file transfer request
-                if packet.get("type") == "file.transfer.ready":
-                    payload = packet.get("payload", {})
-                    transfer_id = payload.get("transfer_id")
-                    port = payload.get("port")
-                    
-                    if transfer_id in pending_transfers:
-                        filepath = pending_transfers[transfer_id]
-                        # Start the upload in a new thread
-                        thread = threading.Thread(target=_send_file_thread, args=(filepath, HOST, port, transfer_id), daemon=True)
-                        thread.start()
-                    else:
-                        print(f"Received ready signal for unknown transfer: {transfer_id}")
-                else:
-                    # For now, just print other messages
-                    print(f"\nServer response: {packet}")
 
-        except (ConnectionResetError, ssl.SSLError, json.JSONDecodeError):
-            print("Connection lost. Message listener stopping.")
+            message = data.decode('utf-8')
+
+            # Check if this looks like JSON (for file transfer responses)
+            if message.strip().startswith('{'):
+                try:
+                    packet = json.loads(message.strip())
+                    # Handle file transfer response
+                    if packet.get("type") == "file.transfer.ready":
+                        payload = packet.get("payload", {})
+                        transfer_id = payload.get("transfer_id")
+                        port = payload.get("port")
+
+                        if transfer_id in pending_transfers:
+                            filepath = pending_transfers[transfer_id]
+                            # Start the upload in a new thread
+                            thread = threading.Thread(target=_send_file_thread, args=(filepath, HOST, port, transfer_id), daemon=True)
+                            thread.start()
+                        else:
+                            logging.warning(f"Received ready signal for unknown transfer: {transfer_id}")
+                    else:
+                        # Display other JSON messages
+                        logging.info(f"Server says: {message}")
+                except json.JSONDecodeError:
+                    # If it looks like JSON but isn't valid, just display it
+                    logging.info(f"Server says: {message}")
+            else:
+                # Plain text response
+                logging.info(f"Server says: {message}")
+
+        except ConnectionResetError:
+            logging.warning("Connection reset by server. Listener stopping.")
             break
+        except ssl.SSLError as e:
+            logging.warning(f"SSL error in message listener: {e}. Stopping.")
+            break
+        except Exception as e:
+            logging.error(f"Unexpected error in message listener: {e}. Stopping.")
+            break
+
+def handle_user_input(ssock):
+    """Handles user input in a loop."""
+    logging.info("Ready. Type 'exit' to close, or 'sendfile /path/to/file.txt' to send a file.")
+    while True:
+        user_input = input("You: ")
+        if user_input.lower() == 'exit':
+            break
+        
+        if user_input.lower().startswith("sendfile "):
+            filepath = user_input[9:].strip()
+            send_file_request(ssock, filepath)
+        else:
+            send_chat_message(ssock, user_input)
+
+def send_file_request(ssock, filepath):
+    """Sends a file transfer request to the server."""
+    if os.path.exists(filepath) and os.path.isfile(filepath):
+        filesize = os.path.getsize(filepath)
+        filename = os.path.basename(filepath)
+        transfer_id = str(uuid.uuid4())
+        
+        pending_transfers[transfer_id] = filepath
+        
+        request_packet = {
+            "type": "file.transfer.request",
+            "payload": {
+                "filename": filename,
+                "filesize": filesize,
+                "transfer_id": transfer_id
+            }
+        }
+        ssock.sendall((json.dumps(request_packet) + '\n').encode('utf-8'))
+        logging.info(f"Requested to send '{filename}'...")
+    else:
+        logging.error(f"File not found at '{filepath}'")
+
+def send_chat_message(ssock, message_text):
+    """Sends a chat message to the server."""
+    message = {"type": "chat.message", "payload": {"text": message_text}}
+    ssock.sendall((json.dumps(message) + '\n').encode('utf-8'))
+    
 
 def main():
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
@@ -122,7 +188,7 @@ def main():
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
             with context.wrap_socket(sock, server_hostname=SERVER_HOSTNAME) as ssock:
                 ssock.connect((HOST, PORT))
-                print(f"Securely connected to {HOST}:{PORT}")
+                logging.info(f"Securely connected to {HOST}:{PORT}")
                 
                 monitor_thread = threading.Thread(target=clipboard_monitor, args=(ssock,), daemon=True)
                 monitor_thread.start()
@@ -130,42 +196,12 @@ def main():
                 listener_thread = threading.Thread(target=listen_for_server_messages, args=(ssock,), daemon=True)
                 listener_thread.start()
 
-                print("Ready. Type 'exit' to close, or 'sendfile /path/to/file.txt' to send a file.")
-                while True:
-                    user_input = input("You: ")
-                    if user_input.lower() == 'exit':
-                        break
-                    
-                    if user_input.lower().startswith("sendfile "):
-                        filepath = user_input[9:].strip()
-                        if os.path.exists(filepath) and os.path.isfile(filepath):
-                            filesize = os.path.getsize(filepath)
-                            filename = os.path.basename(filepath)
-                            transfer_id = str(uuid.uuid4())
-                            
-                            pending_transfers[transfer_id] = filepath
-                            
-                            request_packet = {
-                                "type": "file.transfer.request",
-                                "payload": {
-                                    "filename": filename,
-                                    "filesize": filesize,
-                                    "transfer_id": transfer_id
-                                }
-                            }
-                            ssock.sendall((json.dumps(request_packet) + '\n').encode('utf-8'))
-                            print(f"Requested to send '{filename}'...")
-                        else:
-                            print(f"Error: File not found at '{filepath}'")
-                    else:
-                        # Default to sending a chat message
-                        message = {"type": "chat.message", "payload": {"text": user_input}}
-                        ssock.sendall((json.dumps(message) + '\n').encode('utf-8'))
+                handle_user_input(ssock)
 
     except Exception as e:
-        print(f"An error occurred: {e}")
+        logging.error(f"An error occurred: {e}")
     finally:
-        print("Client shutting down.")
+        logging.info("Client shutting down.")
 
 if __name__ == "__main__":
-    main()    
+    main()
