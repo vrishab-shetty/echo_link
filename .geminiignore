@@ -1,0 +1,19 @@
+# Virtual Environment
+venv/
+
+# Python cache
+__pycache__/
+*.pyc
+
+# Project-specific downloads or temporary files
+downloads/
+
+# IDE-specific folders
+.idea/
+.vscode/
+*.code-workspace
+
+# Sensitive or large files
+.env
+*.pem
+*.key
